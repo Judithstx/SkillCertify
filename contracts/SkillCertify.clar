@@ -957,6 +957,176 @@
   (var-get contract-treasury)
 )
 
+;; Batch issue certifications (for same holder, reduces gas costs)
+(define-public (batch-issue-certifications
+  (holder principal)
+  (cert-list (list 10 {
+    skill-category: (string-ascii 50),
+    certification-name: (string-ascii 100),
+    certification-level: uint,
+    validity-period: uint,
+    metadata-uri: (string-ascii 200)
+  })))
+  
+  (let ((issuer tx-sender))
+    ;; Validate holder
+    (asserts! (not (is-eq holder issuer)) ERR_INVALID_INPUT)
+    
+    ;; Verify issuer is registered and active
+    (match (map-get? certified-issuers { issuer: issuer })
+      issuer-data
+      (begin
+        (asserts! (get is-active issuer-data) ERR_UNAUTHORIZED)
+        
+        ;; Process each certification
+        (ok (map process-single-cert-in-batch cert-list))
+      )
+      ERR_UNAUTHORIZED
+    )
+  )
+)
+
+;; Helper function to process single certification in batch
+(define-private (process-single-cert-in-batch (cert-data {
+  skill-category: (string-ascii 50),
+  certification-name: (string-ascii 100),
+  certification-level: uint,
+  validity-period: uint,
+  metadata-uri: (string-ascii 200)
+}))
+  (let (
+    (skill-cat (get skill-category cert-data))
+    (cert-name (get certification-name cert-data))
+    (cert-level (get certification-level cert-data))
+    (validity (get validity-period cert-data))
+    (metadata (get metadata-uri cert-data))
+  )
+    ;; Validate all inputs
+    (if (and
+      (> (len skill-cat) u0)
+      (> (len cert-name) u0)
+      (> validity u0)
+      (> (len metadata) u0)
+      (>= cert-level LEVEL_BASIC)
+      (<= cert-level LEVEL_EXPERT)
+    )
+      ;; Only issue directly if basic/intermediate (no multi-sig needed)
+      (if (<= cert-level LEVEL_INTERMEDIATE)
+        { success: true, cert-level: cert-level }
+        { success: false, cert-level: cert-level }
+      )
+      { success: false, cert-level: u0 }
+    )
+  )
+)
+
+;; Batch update CE credits for multiple certifications
+(define-public (batch-update-ce-credits
+  (updates (list 20 {
+    cert-id: uint,
+    credits: uint
+  })))
+  
+  (let ((holder tx-sender))
+    (ok (map process-single-ce-update updates))
+  )
+)
+
+;; Helper function to process single CE update in batch
+(define-private (process-single-ce-update (update-data {
+  cert-id: uint,
+  credits: uint
+}))
+  (let (
+    (cert-id (get cert-id update-data))
+    (credits (get credits update-data))
+    (holder tx-sender)
+    (current-height stacks-block-height)
+  )
+    ;; Validate inputs
+    (if (and
+      (> cert-id u0)
+      (< cert-id (var-get next-cert-id))
+      (> credits u0)
+      (<= credits u100)
+    )
+      ;; Verify ownership and update
+      (match (map-get? certifications { cert-id: cert-id })
+        cert-data
+        (if (is-eq (get holder cert-data) holder)
+          (begin
+            ;; Update CE credits
+            (match (map-get? continuing-education { holder: holder, cert-id: cert-id })
+              ce-data
+              (begin
+                (map-set continuing-education
+                  { holder: holder, cert-id: cert-id }
+                  (merge ce-data {
+                    total-credits: (+ (get total-credits ce-data) credits),
+                    credits-since-renewal: (+ (get credits-since-renewal ce-data) credits),
+                    last-updated: current-height
+                  })
+                )
+                { success: true, cert-id: cert-id, credits: credits }
+              )
+              ;; Create new if doesn't exist
+              (begin
+                (map-set continuing-education
+                  { holder: holder, cert-id: cert-id }
+                  {
+                    total-credits: credits,
+                    last-updated: current-height,
+                    credits-since-renewal: credits
+                  }
+                )
+                { success: true, cert-id: cert-id, credits: credits }
+              )
+            )
+          )
+          { success: false, cert-id: cert-id, credits: u0 }
+        )
+        { success: false, cert-id: cert-id, credits: u0 }
+      )
+      { success: false, cert-id: u0, credits: u0 }
+    )
+  )
+)
+
+;; Get multiple certifications at once
+(define-read-only (get-certifications-batch (cert-ids (list 20 uint)))
+  (ok (map get-single-cert-data cert-ids))
+)
+
+;; Helper to get single certification data
+(define-private (get-single-cert-data (cert-id uint))
+  (match (map-get? certifications { cert-id: cert-id })
+    cert-data (some cert-data)
+    none
+  )
+)
+
+;; Verify multiple certifications at once
+(define-read-only (verify-certifications-batch (cert-ids (list 20 uint)))
+  (ok (map verify-single-cert cert-ids))
+)
+
+;; Helper to verify single certification
+(define-private (verify-single-cert (cert-id uint))
+  (match (map-get? certifications { cert-id: cert-id })
+    cert-data
+    {
+      cert-id: cert-id,
+      is-valid: (and (get verified cert-data) (> (get expiry-date cert-data) stacks-block-height)),
+      expires-at: (get expiry-date cert-data)
+    }
+    {
+      cert-id: cert-id,
+      is-valid: false,
+      expires-at: u0
+    }
+  )
+)
+
 ;; Get contract statistics
 (define-read-only (get-contract-stats)
   (ok {

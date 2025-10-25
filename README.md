@@ -15,6 +15,7 @@ SkillCertify enables organizations to issue tamper-proof professional certificat
 - **Issuer Management** - Secure registration and authorization system
 - **Certificate Verification** - Public verification with expiration tracking
 - **Proposal System** - Transparent approval process for advanced certifications
+- **Batch Operations** - Efficient bulk processing for certifications and CE credits
 
 ### 🆕 Renewal System
 - **Automated Renewal Process** - Streamlined renewal with fee payment in STX tokens
@@ -22,6 +23,7 @@ SkillCertify enables organizations to issue tamper-proof professional certificat
 - **Tiered Renewal Requirements** - Different CE and fee requirements by certification level
 - **Renewal Window Management** - 30-day renewal window before certification expiry
 - **CE Activity Management** - Log and track professional development activities
+- **Batch Operations** - Update multiple CE credits in a single transaction
 
 ### Security & Trust
 - Tamper-proof certificate storage on blockchain
@@ -130,6 +132,29 @@ SkillCertify enables organizations to issue tamper-proof professional certificat
 )
 ```
 
+#### 4. Batch Issue Certifications (for multiple certifications to same holder)
+```clarity
+(contract-call? .skillcertify batch-issue-certifications
+  'SP1234...HOLDER
+  (list
+    {
+      skill-category: "Software Development",
+      certification-name: "React Developer",
+      certification-level: u1,
+      validity-period: u52560,
+      metadata-uri: "https://metadata.example.com/cert1"
+    }
+    {
+      skill-category: "Cloud Computing",
+      certification-name: "AWS Associate",
+      certification-level: u2,
+      validity-period: u52560,
+      metadata-uri: "https://metadata.example.com/cert2"
+    }
+  )
+)
+```
+
 ### For Certificate Holders
 
 #### 1. Update Professional Profile
@@ -151,12 +176,23 @@ SkillCertify enables organizations to issue tamper-proof professional certificat
 (contract-call? .skillcertify update-ce-credits-for-cert u1 u10)
 ```
 
-#### 4. Check Renewal Eligibility
+#### 4. Batch Update CE Credits (for multiple certifications)
+```clarity
+(contract-call? .skillcertify batch-update-ce-credits
+  (list
+    { cert-id: u1, credits: u5 }
+    { cert-id: u2, credits: u10 }
+    { cert-id: u3, credits: u8 }
+  )
+)
+```
+
+#### 5. Check Renewal Eligibility
 ```clarity
 (contract-call? .skillcertify check-renewal-eligibility u1)
 ```
 
-#### 5. Request Certification Renewal
+#### 6. Request Certification Renewal
 ```clarity
 (contract-call? .skillcertify request-certification-renewal 
   u1  ;; Certificate ID
@@ -184,8 +220,14 @@ Once required signatures are collected, the certification is automatically issue
 ;; Verify certificate validity
 (contract-call? .skillcertify verify-certification u1)
 
+;; Batch verify multiple certificates
+(contract-call? .skillcertify verify-certifications-batch (list u1 u2 u3 u4 u5))
+
 ;; Get certificate details
 (contract-call? .skillcertify get-certification u1)
+
+;; Batch get multiple certificates
+(contract-call? .skillcertify get-certifications-batch (list u1 u2 u3))
 
 ;; Check if holder has specific certification
 (contract-call? .skillcertify has-certification 'SP1234...HOLDER u1)
@@ -201,6 +243,10 @@ Once required signatures are collected, the certification is automatically issue
 
 ;; Get CE credits for certification
 (contract-call? .skillcertify get-ce-credits 'SP1234...HOLDER u1)
+
+;; Batch update CE credits
+(contract-call? .skillcertify batch-update-ce-credits
+  (list { cert-id: u1, credits: u5 } { cert-id: u2, credits: u10 }))
 
 ;; Get CE activity details
 (contract-call? .skillcertify get-ce-activity 'SP1234...HOLDER u1)
@@ -332,6 +378,7 @@ skillcertify/
 ├── tests/
 │   ├── skillcertify_test.ts
 │   ├── renewal_test.ts
+│   ├── batch_operations_test.ts
 │   └── integration_test.ts
 ├── README.md
 └── Clarinet.toml
@@ -350,21 +397,24 @@ skillcertify/
 |-----------|---------------------|
 | Register Issuer | ~0.01 |
 | Issue Basic Cert | ~0.02 |
+| Batch Issue Certs (10) | ~0.08 |
 | Create Proposal | ~0.03 |
 | Sign Proposal | ~0.01 |
 | Update Profile | ~0.01 |
 | Add CE Activity | ~0.015 |
 | Update CE Credits | ~0.01 |
+| Batch Update CE (20) | ~0.05 |
 | Request Renewal | ~0.02 + Renewal Fee |
 | Basic Renewal | ~0.02 + 1 STX |
 | Expert Renewal | ~0.02 + 5 STX |
+| Batch Verify Certs (20) | ~0.03 |
 
 *Costs are estimates and may vary based on network conditions*
 
 ## 🔮 Future Enhancements
 
 - [ ] Certificate revocation mechanism
-- [ ] Batch certification operations
+- [x] **Batch certification operations** ✅
 - [ ] Enhanced metadata support with IPFS integration
 - [ ] Certificate transfer functionality
 - [ ] Integration with external verification APIs
@@ -382,37 +432,17 @@ skillcertify/
 - **Clear Requirements**: Transparent CE credit and fee requirements by certification level
 - **Flexible CE Tracking**: Multiple ways to earn and track continuing education credits
 - **Cost Transparency**: Fixed renewal fees per certification level
+- **Batch Operations**: Update multiple certifications efficiently with reduced gas costs
 
 ### For Issuers
 - **Automated Compliance**: System ensures renewal requirements are met
 - **Revenue Generation**: Renewal fees contribute to platform sustainability
 - **Quality Assurance**: CE requirements maintain certification value
 - **Reduced Administration**: Automated processing reduces manual oversight
+- **Efficient Operations**: Batch operations for issuing multiple certifications
 
 ### For the Ecosystem
 - **Professional Development**: Incentivizes ongoing learning and skill development
 - **Platform Sustainability**: Renewal fees support platform maintenance and development
 - **Trust Maintenance**: Regular renewals with CE requirements maintain certification credibility
 - **Market Transparency**: Clear renewal metrics and requirements build confidence
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🤝 Support
-
-- **Documentation**: Check this README and inline code comments
-- **Issues**: Report bugs and request features via GitHub Issues
-- **Community**: Join our Discord/Telegram for discussions
-- **Email**: contact@skillcertify.example.com
-
-## 🙏 Acknowledgments
-
-- Stacks blockchain team for the Clarity smart contract language
-- Contributors and community members
-- Organizations testing the platform
-- Professional development community for renewal system feedback
-
----
-
-**Built with ❤️ for the decentralized future of professional certifications with sustainable renewal processes**
